@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
-  Alert, Box, Button, Chip, CircularProgress, MenuItem, Paper, Tab, Tabs,
+  Alert, Avatar, Box, Button, Chip, CircularProgress, Dialog, DialogActions,
+  DialogContent, DialogTitle, Divider, MenuItem, Paper, Tab, Tabs,
   Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography,
 } from "@mui/material";
 import MDBox from "components/MDBox";
@@ -14,6 +15,25 @@ const initialVendor = {
   businessType: "", pan: "", gst: "", verifyAccount: true, scheduleOption: 1,
 };
 const emptyPaymentFilters = { orderId: "", storeId: "", status: "", from: "", to: "" };
+const VENDOR_PAGE_SIZE = 12;
+
+const isValidVendorPhone = (value) => {
+  let digits = String(value || "").replace(/\D/g, "");
+  if (digits.startsWith("91") && digits.length === 12) digits = digits.slice(2);
+  return digits.length >= 8 && digits.length <= 12;
+};
+
+const vendorStatusColor = (status) => {
+  if (status === "ACTIVE") return "success";
+  if (status === "BLOCKED") return "error";
+  if (status && status !== "NOT_REGISTERED") return "warning";
+  return "default";
+};
+
+const vendorStatusLabel = (status) => {
+  if (!status || status === "NOT_REGISTERED") return "Not onboarded";
+  return status.replace(/_/g, " ").toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase());
+};
 
 export default function CashfreeEasySplit() {
   const [controller] = useMaterialUIController();
@@ -21,6 +41,10 @@ export default function CashfreeEasySplit() {
   const [tab, setTab] = useState(0);
   const [payments, setPayments] = useState([]);
   const [vendors, setVendors] = useState([]);
+  const [vendorCount, setVendorCount] = useState(0);
+  const [vendorPage, setVendorPage] = useState(1);
+  const [vendorSearch, setVendorSearch] = useState("");
+  const [appliedVendorSearch, setAppliedVendorSearch] = useState("");
   const [vendorOptions, setVendorOptions] = useState([]);
   const [transfers, setTransfers] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -39,9 +63,12 @@ export default function CashfreeEasySplit() {
   const [transferForm, setTransferForm] = useState({ amount: "", remark: "Vendor on-demand settlement" });
 
   const loadVendors = useCallback(async () => {
-    const response = await get("/admin/cashfree/vendors?page=1&limit=100", { authRequired: true });
+    const params = new URLSearchParams({ page: String(vendorPage), limit: String(VENDOR_PAGE_SIZE) });
+    if (appliedVendorSearch) params.set("search", appliedVendorSearch);
+    const response = await get(`/admin/cashfree/vendors?${params}`, { authRequired: true });
     setVendors(response.data?.vendors || []);
-  }, []);
+    setVendorCount(response.data?.count || 0);
+  }, [appliedVendorSearch, vendorPage]);
 
   const loadVendorOptions = useCallback(async () => {
     const response = await get("/admin/cashfree/vendor-options?limit=500", { authRequired: true });
@@ -79,11 +106,20 @@ export default function CashfreeEasySplit() {
 
   const selectedVendor = vendors.find((vendor) => String(vendor._id) === selectedStore);
   const updateVendorField = (field) => (event) => setVendorForm((current) => ({ ...current, [field]: event.target.value }));
+  const openVendorForm = (vendor) => {
+    setError("");
+    setSelectedStore(vendor._id);
+    setVendorForm({ ...initialVendor, name: vendor.ownerName || vendor.storeName || "", email: vendor.email || "", phone: vendor.PhoneNumber || "" });
+  };
 
   const registerVendor = async (event) => {
     event.preventDefault();
     setError("");
     setNotice("");
+    if (!isValidVendorPhone(vendorForm.phone)) {
+      setError("Enter a valid vendor phone number (8–12 digits; +91 is accepted with a 10-digit number).");
+      return;
+    }
     try {
       const vendorInput = {
         ...vendorForm,
@@ -103,7 +139,12 @@ export default function CashfreeEasySplit() {
       setSelectedStore("");
       await loadVendors();
     } catch (requestError) {
-      setError(requestError.response?.data?.message || "Cashfree vendor registration failed.");
+      setError(
+        requestError.response?.data?.message
+        || (!requestError.response
+          ? "Cannot reach the backend API. Check that the server is running and try again."
+          : "Cashfree vendor registration failed."),
+      );
     }
   };
 
@@ -278,50 +319,110 @@ export default function CashfreeEasySplit() {
         </>}
 
         {!loading && tab === 1 && <>
-          <Box sx={{ overflowX: "auto", mb: 2 }}>
-            <Table size="small"><TableHead><TableRow>{["Store", "Owner", "Approval", "Cashfree vendor", "Status", "Actions"].map((label) => <TableCell key={label}>{label}</TableCell>)}</TableRow></TableHead>
-              <TableBody>{vendors.map((vendor) => <TableRow key={vendor._id} hover>
-                <TableCell>{vendor.storeName || "—"}</TableCell><TableCell>{vendor.ownerName || "—"}</TableCell><TableCell>{vendor.approveStatus || "—"}</TableCell>
-                <TableCell>{vendor.cashfreeEasySplit?.vendorId || "Not registered"}</TableCell>
-                <TableCell><Chip size="small" label={vendor.cashfreeEasySplit?.status || "NOT_REGISTERED"} /></TableCell>
-                <TableCell>
-                  {vendor.cashfreeEasySplit?.vendorId ? <>
-                    <Button size="small" onClick={() => syncVendor(vendor)}>Sync status</Button>
-                    <Button size="small" onClick={() => { setSelectedStore(vendor._id); setVendorForm({ ...initialVendor, name: vendor.ownerName || vendor.storeName || "", email: vendor.email || "", phone: vendor.PhoneNumber || "" }); }}>Edit details</Button>
-                    {vendor.cashfreeEasySplit.status === "ACTIVE" && <Button size="small" onClick={() => { setSelectedTransfer(vendor); setTransferForm({ amount: "", remark: "Vendor on-demand settlement" }); }}>Settle</Button>}
-                    {vendor.cashfreeEasySplit.status === "ACTIVE" && <Button size="small" color="warning" onClick={() => changeVendorStatus(vendor, "BLOCKED")}>Block</Button>}
-                    {vendor.cashfreeEasySplit.status === "BLOCKED" && <Button size="small" onClick={() => changeVendorStatus(vendor, "ACTIVE")}>Activate</Button>}
-                  </> : <Button size="small" onClick={() => { setSelectedStore(vendor._id); setVendorForm({ ...initialVendor, name: vendor.ownerName || vendor.storeName || "", email: vendor.email || "", phone: vendor.PhoneNumber || "" }); }}>Onboard</Button>}
-                </TableCell>
-              </TableRow>)}</TableBody>
-            </Table>
-          </Box>
-          {selectedVendor && <Paper component="form" onSubmit={registerVendor} variant="outlined" sx={{ p: 2, maxWidth: 800 }}>
-            <Typography variant="h6" mb={1}>
-              {selectedVendor.cashfreeEasySplit?.vendorId ? "Update Cashfree vendor details" : "Onboard Cashfree vendor"} · {selectedVendor.storeName}
-            </Typography>
-            <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" }, gap: 1 }}>
-              <TextField {...inputProps} required label="Vendor legal name" value={vendorForm.name} onChange={updateVendorField("name")} />
-              <TextField {...inputProps} required type="email" label="Vendor email" value={vendorForm.email} onChange={updateVendorField("email")} />
-              <TextField {...inputProps} required label="Phone (8-12 digits)" value={vendorForm.phone} onChange={updateVendorField("phone")} />
-              <TextField {...inputProps} select label="Payout method" value={vendorForm.payoutMethod} onChange={updateVendorField("payoutMethod")}><MenuItem value="bank">Bank account</MenuItem><MenuItem value="upi">UPI</MenuItem></TextField>
-              <TextField {...inputProps} required label="Account holder" value={vendorForm.accountHolder} onChange={updateVendorField("accountHolder")} />
-              {vendorForm.payoutMethod === "bank" ? <>
-                <TextField {...inputProps} required label="Bank account number" value={vendorForm.accountNumber} onChange={updateVendorField("accountNumber")} />
-                <TextField {...inputProps} required label="IFSC" value={vendorForm.ifsc} onChange={updateVendorField("ifsc")} />
-              </> : <TextField {...inputProps} required label="UPI ID" value={vendorForm.upiVpa} onChange={updateVendorField("upiVpa")} />}
-              <TextField {...inputProps} select label="KYC account type" value={vendorForm.accountType} onChange={updateVendorField("accountType")}><MenuItem value="BUSINESS">Business</MenuItem><MenuItem value="INDIVIDUAL">Individual</MenuItem></TextField>
-              <TextField {...inputProps} label="Business type (if applicable)" value={vendorForm.businessType} onChange={updateVendorField("businessType")} />
-              <TextField {...inputProps} label="PAN" value={vendorForm.pan} onChange={updateVendorField("pan")} />
-              <TextField {...inputProps} label="GSTIN" value={vendorForm.gst} onChange={updateVendorField("gst")} />
-              <TextField {...inputProps} select label="Settlement schedule" value={vendorForm.scheduleOption} onChange={updateVendorField("scheduleOption")}><MenuItem value={1}>Cashfree default (schedule 1)</MenuItem></TextField>
+          <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: { xs: "flex-start", sm: "center" }, flexDirection: { xs: "column", sm: "row" }, gap: 1, mb: 2 }}>
+            <Box>
+              <Typography variant="h6" fontWeight={700}>Store vendors</Typography>
+              <Typography variant="body2" color="text.secondary">Onboard stores and monitor their Cashfree status.</Typography>
             </Box>
-            <Alert severity="info" sx={{ mb: 2 }}>Bank and KYC details are sent securely to the backend and Cashfree; Fivlia stores only the Cashfree vendor ID and status.</Alert>
-            <Button type="submit" variant="contained">
-              {selectedVendor.cashfreeEasySplit?.vendorId ? "Update vendor" : "Submit vendor onboarding"}
-            </Button>
-            <Button type="button" sx={{ ml: 1 }} onClick={() => setSelectedStore("")}>Cancel</Button>
+            <Chip label={`${vendorCount} stores`} size="small" variant="outlined" />
+          </Box>
+          <Box component="form" onSubmit={(event) => { event.preventDefault(); setVendorPage(1); setAppliedVendorSearch(vendorSearch.trim()); }} sx={{ display: "flex", flexWrap: "wrap", gap: 1, mb: 2 }}>
+            <TextField
+              size="small"
+              label="Find a store"
+              placeholder="Store, owner, or vendor ID"
+              value={vendorSearch}
+              onChange={(event) => setVendorSearch(event.target.value)}
+              sx={{ flex: "1 1 260px", maxWidth: 420 }}
+            />
+            <Button type="submit" variant="contained" sx={{ minWidth: 96 }}>Search</Button>
+            {appliedVendorSearch && <Button type="button" variant="outlined" onClick={() => { setVendorSearch(""); setVendorPage(1); setAppliedVendorSearch(""); }}>Clear</Button>}
+            <Button type="button" variant="text" onClick={reloadCurrentTab}>Refresh</Button>
+          </Box>
+
+          {vendors.length ? <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", xl: "repeat(2, minmax(0, 1fr))" }, gap: 1.5 }}>
+            {vendors.map((vendor) => {
+              const cashfree = vendor.cashfreeEasySplit || {};
+              const approval = String(vendor.approveStatus || "").toLowerCase();
+              return <Paper key={vendor._id} variant="outlined" sx={{ p: { xs: 1.5, sm: 2 }, borderRadius: 2, borderColor: "divider", display: "flex", flexDirection: "column", minWidth: 0 }}>
+                <Box sx={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 1.5 }}>
+                  <Box sx={{ display: "flex", alignItems: "center", gap: 1.25, minWidth: 0 }}>
+                    <Avatar sx={{ bgcolor: "success.light", color: "success.dark", fontWeight: 700, width: 40, height: 40 }}>{(vendor.storeName || "S").charAt(0).toUpperCase()}</Avatar>
+                    <Box sx={{ minWidth: 0 }}>
+                      <Typography variant="subtitle1" fontWeight={700} noWrap title={vendor.storeName || "Unnamed store"}>{vendor.storeName || "Unnamed store"}</Typography>
+                      <Typography variant="body2" color="text.secondary" noWrap title={vendor.ownerName || "No owner name"}>{vendor.ownerName || "No owner name"}</Typography>
+                    </Box>
+                  </Box>
+                  <Chip size="small" color={vendorStatusColor(cashfree.status)} label={vendorStatusLabel(cashfree.status)} sx={{ flexShrink: 0, fontWeight: 600 }} />
+                </Box>
+                <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "minmax(110px, 0.7fr) minmax(0, 1.3fr)" }, gap: 1.5, mt: 2, mb: 1.5 }}>
+                  <Box>
+                    <Typography variant="caption" color="text.secondary">Store approval</Typography>
+                    <Box sx={{ mt: 0.5 }}><Chip size="small" variant="outlined" color={approval === "approved" ? "success" : "default"} label={vendor.approveStatus || "Unknown"} /></Box>
+                  </Box>
+                  <Box sx={{ minWidth: 0 }}>
+                    <Typography variant="caption" color="text.secondary">Cashfree vendor ID</Typography>
+                    <Typography variant="body2" sx={{ mt: 0.5, overflowWrap: "anywhere", fontFamily: cashfree.vendorId ? "monospace" : "inherit" }}>{cashfree.vendorId || "Not registered"}</Typography>
+                  </Box>
+                </Box>
+                <Divider sx={{ mt: "auto", mb: 1.5 }} />
+                <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, alignItems: "center" }}>
+                  {cashfree.vendorId ? <>
+                    <Button size="small" variant="outlined" onClick={() => syncVendor(vendor)}>Sync status</Button>
+                    <Button size="small" onClick={() => openVendorForm(vendor)}>Edit details</Button>
+                    {cashfree.status === "ACTIVE" && <Button size="small" onClick={() => { setSelectedTransfer(vendor); setTransferForm({ amount: "", remark: "Vendor on-demand settlement" }); }}>Settle</Button>}
+                    {cashfree.status === "ACTIVE" && <Button size="small" color="warning" onClick={() => changeVendorStatus(vendor, "BLOCKED")}>Block</Button>}
+                    {cashfree.status === "BLOCKED" && <Button size="small" onClick={() => changeVendorStatus(vendor, "ACTIVE")}>Activate</Button>}
+                  </> : <Button size="small" variant="contained" onClick={() => openVendorForm(vendor)}>Onboard store</Button>}
+                </Box>
+              </Paper>;
+            })}
+          </Box> : <Paper variant="outlined" sx={{ p: 4, textAlign: "center", borderRadius: 2 }}>
+            <Typography fontWeight={600}>No stores found</Typography>
+            <Typography variant="body2" color="text.secondary">Try another store name, owner, or Cashfree vendor ID.</Typography>
           </Paper>}
+
+          {vendorCount > VENDOR_PAGE_SIZE && <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 1, mt: 2, flexWrap: "wrap" }}>
+            <Typography variant="body2" color="text.secondary">Showing {(vendorPage - 1) * VENDOR_PAGE_SIZE + 1}–{Math.min(vendorPage * VENDOR_PAGE_SIZE, vendorCount)} of {vendorCount}</Typography>
+            <Box sx={{ display: "flex", gap: 1, alignItems: "center" }}>
+              <Button size="small" variant="outlined" disabled={vendorPage === 1} onClick={() => setVendorPage((page) => page - 1)}>Previous</Button>
+              <Typography variant="body2">Page {vendorPage} of {Math.ceil(vendorCount / VENDOR_PAGE_SIZE)}</Typography>
+              <Button size="small" variant="outlined" disabled={vendorPage >= Math.ceil(vendorCount / VENDOR_PAGE_SIZE)} onClick={() => setVendorPage((page) => page + 1)}>Next</Button>
+            </Box>
+          </Box>}
+
+          <Dialog open={Boolean(selectedVendor)} onClose={() => setSelectedStore("")} fullWidth maxWidth="md" aria-labelledby="cashfree-vendor-dialog-title">
+            <Box component="form" onSubmit={registerVendor}>
+              <DialogTitle id="cashfree-vendor-dialog-title">
+                {selectedVendor?.cashfreeEasySplit?.vendorId ? "Update Cashfree vendor" : "Onboard Cashfree vendor"}
+                <Typography component="span" display="block" variant="body2" color="text.secondary">{selectedVendor?.storeName}</Typography>
+              </DialogTitle>
+              <DialogContent dividers>
+                {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+                <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 1, pt: 0.5 }}>
+                  <TextField {...inputProps} required label="Vendor legal name" value={vendorForm.name} onChange={updateVendorField("name")} />
+                  <TextField {...inputProps} required type="email" label="Vendor email" value={vendorForm.email} onChange={updateVendorField("email")} />
+                  <TextField {...inputProps} required label="Phone (8-12 digits)" value={vendorForm.phone} onChange={updateVendorField("phone")} />
+                  <TextField {...inputProps} select label="Payout method" value={vendorForm.payoutMethod} onChange={updateVendorField("payoutMethod")}><MenuItem value="bank">Bank account</MenuItem><MenuItem value="upi">UPI</MenuItem></TextField>
+                  <TextField {...inputProps} required label="Account holder" value={vendorForm.accountHolder} onChange={updateVendorField("accountHolder")} />
+                  {vendorForm.payoutMethod === "bank" ? <>
+                    <TextField {...inputProps} required label="Bank account number" value={vendorForm.accountNumber} onChange={updateVendorField("accountNumber")} />
+                    <TextField {...inputProps} required label="IFSC" value={vendorForm.ifsc} onChange={updateVendorField("ifsc")} />
+                  </> : <TextField {...inputProps} required label="UPI ID" value={vendorForm.upiVpa} onChange={updateVendorField("upiVpa")} />}
+                  <TextField {...inputProps} select label="KYC account type" value={vendorForm.accountType} onChange={updateVendorField("accountType")}><MenuItem value="BUSINESS">Business</MenuItem><MenuItem value="INDIVIDUAL">Individual</MenuItem></TextField>
+                  <TextField {...inputProps} label="Business type (if applicable)" value={vendorForm.businessType} onChange={updateVendorField("businessType")} />
+                  <TextField {...inputProps} label="PAN" value={vendorForm.pan} onChange={updateVendorField("pan")} />
+                  <TextField {...inputProps} label="GSTIN" value={vendorForm.gst} onChange={updateVendorField("gst")} />
+                  <TextField {...inputProps} select label="Settlement schedule" value={vendorForm.scheduleOption} onChange={updateVendorField("scheduleOption")}><MenuItem value={1}>Cashfree default (schedule 1)</MenuItem></TextField>
+                </Box>
+                <Alert severity="info">Bank and KYC details go to Cashfree. Fivlia stores the vendor ID and status.</Alert>
+              </DialogContent>
+              <DialogActions sx={{ px: 3, py: 2 }}>
+                <Button type="button" onClick={() => setSelectedStore("")}>Cancel</Button>
+                <Button type="submit" variant="contained">{selectedVendor?.cashfreeEasySplit?.vendorId ? "Update vendor" : "Submit onboarding"}</Button>
+              </DialogActions>
+            </Box>
+          </Dialog>
           {selectedTransfer && <Paper component="form" onSubmit={requestVendorSettlement} variant="outlined" sx={{ p: 2, mt: 2, maxWidth: 580 }}>
             <Typography variant="h6" mb={1}>Request vendor settlement · {selectedTransfer.storeName}</Typography>
             <Alert severity="info" sx={{ mb: 1.5 }}>This requests an on-demand Cashfree settlement to the vendor. Cashfree must enable this feature and will check the vendor balance and eligibility.</Alert>
