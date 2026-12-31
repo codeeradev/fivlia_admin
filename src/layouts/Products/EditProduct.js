@@ -886,6 +886,10 @@ function EditProduct() {
     setFoodTypeId(data.foodTypeId?._id || data.foodTypeId || "");
     setStatus(data.online_visible || true);
     setIsFeatured(data.feature_product || false);
+    setReturnProduct({
+      title: data.returnProduct?.title || "",
+      image: null,
+    });
     // Set veg/non-veg from saved isVeg field
     if (data.isVeg === 1) { setIsVeg(true); setIsNonVeg(false); }
     else if (data.isVeg === 2) { setIsNonVeg(true); setIsVeg(false); }
@@ -1138,6 +1142,11 @@ function EditProduct() {
   const handelProduct = async () => {
     if (!typeId) {
       showAlert("warning", "Please select a type.");
+      return;
+    }
+
+    if (!returnProduct.title) {
+      showAlert("warning", "Please select a return policy.");
       return;
     }
 
@@ -1641,7 +1650,8 @@ function EditProduct() {
                     }}
                   >
                     <input
-                      type="checkbox"
+                      type="radio"
+                      name="returnPolicy"
                       checked={returnProduct.title === "No Return"}
                       onChange={() => handleReturnPolicyChange("No Return")}
                       style={{ marginRight: "8px" }}
@@ -1656,7 +1666,8 @@ function EditProduct() {
                     }}
                   >
                     <input
-                      type="checkbox"
+                      type="radio"
+                      name="returnPolicy"
                       checked={returnProduct.title === "No Exchange"}
                       onChange={() => handleReturnPolicyChange("No Exchange")}
                       style={{ marginRight: "8px" }}
@@ -1671,12 +1682,29 @@ function EditProduct() {
                     }}
                   >
                     <input
-                      type="checkbox"
+                      type="radio"
+                      name="returnPolicy"
                       checked={returnProduct.title === "3 Day Return"}
                       onChange={() => handleReturnPolicyChange("3 Day Return")}
                       style={{ marginRight: "8px" }}
                     />
                     3 Day Return
+                  </label>
+                  <label
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      cursor: "pointer",
+                    }}
+                  >
+                    <input
+                      type="radio"
+                      name="returnPolicy"
+                      checked={returnProduct.title === "10 Days Return"}
+                      onChange={() => handleReturnPolicyChange("10 Days Return")}
+                      style={{ marginRight: "8px" }}
+                    />
+                    10 Days Return
                   </label>
                   <div style={{ marginTop: "10px" }}>
                     <label>Return Policy Image (Optional)</label>

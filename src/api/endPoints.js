@@ -11,7 +11,7 @@ const developmentApiBaseUrl = process.env.NODE_ENV === "development"
   : "";
 
 export const USE_FIREBASE_API_BASE_URL = !developmentApiBaseUrl;
-export const DEFAULT_API_BASE_URL = developmentApiBaseUrl || "https://api.fivlia.co.in";
+export const DEFAULT_API_BASE_URL = developmentApiBaseUrl || "https://api.fivlia.com";
 
 export let API_BASE_URL = DEFAULT_API_BASE_URL;
 

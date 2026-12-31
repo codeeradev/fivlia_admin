@@ -396,7 +396,7 @@ function ProductTableNew() {
         "Category (CAT = (Main Category Id), SUB = (Sub Category Id), SUBB = (Sub Sub Category Id))",
         "Brand",
         "Attribute",
-        "Return Policy (0 = false, 1 = true)",
+        "Return Policy (0 = No Return, 1 = 3 Day Return, 2 = No Exchange, 3 = 10 Days Return)",
         "IsVeg (0 = No Food, 1 = Is Food, 2 = Non Veg )",
       ],
 
@@ -1330,10 +1330,12 @@ function ProductTableNew() {
                 <b>Image</b> — Direct image URL (fallback used when invalid)
               </li>
               <li>
-                <b>Return Policy</b> — Supports:
+                <b>Return Policy</b> — Use one of these values (policy names are also accepted):
                 <ul style={{ paddingLeft: 20 }}>
                   <li>0 (No Return)</li>
                   <li>1 (3 Day Return)</li>
+                  <li>2 (No Exchange)</li>
+                  <li>3 (10 Days Return)</li>
                 </ul>
               </li>
               <li>

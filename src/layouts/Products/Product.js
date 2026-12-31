@@ -1018,6 +1018,11 @@ function Product() {
       return;
     }
 
+    if (!returnProduct.title) {
+      showAlert("warning", "Please select a return policy.");
+      return;
+    }
+
     showAlert("loading", "Saving product...");
 
     const hasVariantImage = attributeValue.some(
@@ -1464,7 +1469,8 @@ function Product() {
                     }}
                   >
                     <input
-                      type="checkbox"
+                      type="radio"
+                      name="returnPolicy"
                       checked={returnProduct.title === "No Return"}
                       onChange={() => handleReturnPolicyChange("No Return")}
                       style={{ marginRight: "8px" }}
@@ -1479,7 +1485,8 @@ function Product() {
                     }}
                   >
                     <input
-                      type="checkbox"
+                      type="radio"
+                      name="returnPolicy"
                       checked={returnProduct.title === "No Exchange"}
                       onChange={() => handleReturnPolicyChange("No Exchange")}
                       style={{ marginRight: "8px" }}
@@ -1494,12 +1501,29 @@ function Product() {
                     }}
                   >
                     <input
-                      type="checkbox"
+                      type="radio"
+                      name="returnPolicy"
                       checked={returnProduct.title === "3 Day Return"}
                       onChange={() => handleReturnPolicyChange("3 Day Return")}
                       style={{ marginRight: "8px" }}
                     />
                     3 Day Return
+                  </label>
+                  <label
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      cursor: "pointer",
+                    }}
+                  >
+                    <input
+                      type="radio"
+                      name="returnPolicy"
+                      checked={returnProduct.title === "10 Days Return"}
+                      onChange={() => handleReturnPolicyChange("10 Days Return")}
+                      style={{ marginRight: "8px" }}
+                    />
+                    10 Days Return
                   </label>
                   <div style={{ marginTop: "10px" }}>
                     <label>Return Policy Image (Optional)</label>
